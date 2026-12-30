@@ -2,7 +2,7 @@ import { decomposeWinningHand } from './shanten';
 import { CHUN, doraFromIndicator, HAKU, HATSU, isHonor, isSimple, suitOf } from './tiles';
 import type { HandDecomposition, Mentsu, ScoreResult, TileType, YakuContext, YakuEvaluation, YakuId, YakuResult } from './types';
 
-const YAKU_NAMES: Record<YakuId, string> = {
+export const YAKU_NAMES: Record<YakuId, string> = {
   riichi: 'リーチ',
   menzen_tsumo: '門前清自摸和',
   tanyao: 'タンヤオ',
