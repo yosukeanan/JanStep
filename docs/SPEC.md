@@ -72,7 +72,7 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 | ファイル | 関数 |
 |---|---|
 | `tiles.ts` | `parseTiles` `formatTile(type): {name, reading, short}` `formatTiles` `toCounts` `createAllTiles` `sortTiles` `doraFromIndicator` `isHonor` ほか |
-| `shanten.ts` | `calculateShanten(hand, melds): number`（和了 -1、テンパイ 0。13枚系・14枚系の両方を受ける）<br>`getWaitingTiles(hand, melds): TileType[]`（13枚系。昇順。テンパイでなければ空。自分で4枚使い切っている牌は待ちに含めない）<br>`analyzeDiscards(hand, melds, visibleTiles): DiscardAnalysis[]`（14枚系。`visibleTiles` は**自分の手牌以外で**見えている牌＝全員の河・副露・ドラ表示牌。向聴数昇順→受け入れ枚数降順→牌種昇順）<br>`decomposeWinningHand(hand, melds): HandDecomposition[]`（14枚系。和了形でなければ空） |
+| `shanten.ts` | `calculateShanten(hand, melds): number`（和了 -1、テンパイ 0。13枚系・14枚系の両方を受ける）<br>`getWaitingTiles(hand, melds): TileType[]`（13枚系。昇順。テンパイでなければ空。自分で4枚使い切っている牌は待ちに含めない）<br>`analyzeDiscards(hand, melds, visibleTiles): DiscardAnalysis[]`（14枚系。`visibleTiles` は**自分の手牌・自分の副露以外で**見えている牌＝全員の河（`wasCalled` を除く）・他家の副露・ドラ表示牌。`acceptingTypes` は残り0枚の牌も含むため、推奨打牌では `acceptingCount` を確認すること。向聴数昇順→受け入れ枚数降順→牌種昇順）<br>`decomposeWinningHand(hand, melds): HandDecomposition[]`（14枚系。和了形でなければ空） |
 | `yaku.ts` | `evaluateYaku(ctx: YakuContext): YakuEvaluation`<br>`calculateScore(han, isDealer, isTsumo): ScoreResult` |
 | `furiten.ts` | `checkFuriten(player: Pick<PlayerState,'discards'｜'sameTurnMissedTypes'｜'riichiMissedTypes'>, waitingTiles): FuritenStatus` |
 | `advisor.ts` | §4 |
