@@ -85,7 +85,13 @@ function encouragement(win: RoundWinInfo, viewer: Seat): string {
   return 'どんな役で上がったか見てみましょう。次の局の参考になります。';
 }
 
-function WinSection({ game, win, viewer }: { game: GameState; win: RoundWinInfo; viewer: Seat }) {
+function WinSection({ game, win, viewer, hasOutcome }: {
+  game: GameState;
+  win: RoundWinInfo;
+  viewer: Seat;
+  /** ステージの成否を別に表示している。自分の和了への祝福と食い違わないよう、そちらに任せる */
+  hasOutcome: boolean;
+}) {
   const { evaluation, score } = win;
   const honbaPoints = game.honba * 300;
   const stickPoints = game.result!.scoreDeltas[win.seat] - score.total - honbaPoints;
@@ -95,7 +101,9 @@ function WinSection({ game, win, viewer }: { game: GameState; win: RoundWinInfo;
   ].filter(Boolean);
   return (
     <div className="space-y-3">
-      <p className="text-sm" data-testid="result-comment">{encouragement(win, viewer)}</p>
+      {!(hasOutcome && win.seat === viewer) && (
+        <p className="text-sm" data-testid="result-comment">{encouragement(win, viewer)}</p>
+      )}
       <WinningHand win={win} viewer={viewer} />
       <div className="flex items-center gap-2 text-sm" data-testid="result-dora">
         ドラ
@@ -321,7 +329,7 @@ export function RoundResultModal({
         ) : (
           <>
             {result!.win ? (
-              <WinSection game={game} win={result!.win} viewer={seat} />
+              <WinSection game={game} win={result!.win} viewer={seat} hasOutcome={outcome !== undefined} />
             ) : (
               <DrawSection result={result!} viewer={seat} />
             )}

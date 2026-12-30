@@ -77,7 +77,7 @@ export function TileCatalog({ onBack }: { onBack?: () => void }) {
       <div className="mx-auto max-w-4xl space-y-8 py-4">
         <header className="space-y-2 px-4">
           {onBack && (
-            <button type="button" onClick={onBack} className={chip(false)}>
+            <button type="button" onClick={onBack} data-testid="back-home" className={chip(false)}>
               ← もどる
             </button>
           )}
