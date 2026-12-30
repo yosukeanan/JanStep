@@ -1,5 +1,5 @@
 import { checkFuriten } from '../engine/furiten';
-import { getHumanCallOptions, getTurnOptions } from '../engine/reducer';
+import { getHumanCallOptions, getTurnOptions, stepGame } from '../engine/reducer';
 import { getWaitingTiles } from '../engine/shanten';
 import { parseTiles } from '../engine/tiles';
 import type { GameAction, GameState, PlayerState, TileType } from '../engine/types';
@@ -15,12 +15,14 @@ export interface ScenarioOutcome {
 export interface GuideMessage {
   readonly text: string;
   readonly highlightTypes: readonly TileType[];
-  /** 勧める打牌 */
-  readonly recommend: TileType | null;
 }
 
+export const solutionOf = (scenario: Scenario): ScriptedMove[] => scenario.steps.map((s) => s.move);
+
+// ───────────────────────── クリア判定 ─────────────────────────
+
 /**
- * クリア判定。鳴いてはいけない場面で鳴いたなど、もう達成できないことが確定した時点で
+ * 鳴いてはいけない場面で鳴いたなど、もう達成できないことが確定した時点で
  * 局の途中でも failed を返す（終局まで待たせずにやり直しを案内するため）。
  */
 export function evaluateScenario(scenario: Scenario, game: GameState): ScenarioOutcome {
@@ -29,7 +31,8 @@ export function evaluateScenario(scenario: Scenario, game: GameState): ScenarioO
   const failed: ScenarioOutcome = { status: 'failed', message: failMessage };
 
   if (clear.mustStayClosed && player.melds.length > 0) return failed;
-  if (clear.mustAvoidFuriten && isFuritenTenpai(player)) return failed;
+  if (clear.mustAvoidFuriten && isDiscardFuriten(player)) return failed;
+  if (clear.mustPon && hasMissedPon(game, parseTiles(clear.mustPon)[0])) return failed;
   if (!game.result) return { status: 'in_progress', message: scenario.goal };
 
   const { win } = game.result;
@@ -38,50 +41,90 @@ export function evaluateScenario(scenario: Scenario, game: GameState): ScenarioO
   const isCleared =
     (!clear.winBy || win.isTsumo === (clear.winBy === 'tsumo')) &&
     (clear.yaku ?? []).every((id) => yakuIds.includes(id)) &&
-    (!clear.mustPon || win.melds.some((m) => m.type === 'pon' && m.calledTile.type === parseTiles(clear.mustPon!)[0]));
-  return isCleared ? { status: 'cleared', message: clearMessage } : failed;
-}
-
-/** 打牌を終えた13枚の状態でフリテンか。打牌番の途中では判定しない */
-function isFuritenTenpai(player: PlayerState): boolean {
-  if (player.hand.length + player.melds.length * 3 !== 13 || player.drawnTile) return false;
-  const waits = getWaitingTiles(player.hand.map((t) => t.type), player.melds);
-  return checkFuriten(player, waits).isFuriten;
-}
-
-/** 現在の局面に合う手順解説。人間の判断待ちでなければ null */
-export function currentGuide(scenario: Scenario, game: GameState): GuideMessage | null {
-  const step = findStep(scenario, game);
-  if (step === null) return null;
+    (!clear.mustPon || hasPon(player, parseTiles(clear.mustPon)[0]));
+  if (isCleared) return { status: 'cleared', message: clearMessage };
   return {
-    text: step?.text ?? scenario.fallback,
-    highlightTypes: parseTiles(step?.highlight ?? ''),
-    recommend: step?.discard ? parseTiles(step.discard)[0] : null,
+    status: 'failed',
+    message: `上がれました！ただ、今回の目標は「${scenario.goal}」です。もう一度挑戦してみましょう。`,
   };
 }
 
-/** null: 判断待ちではない / undefined: 該当ステップなし */
-function findStep(scenario: Scenario, game: GameState): GuideStep | null | undefined {
-  const { steps } = scenario;
-  const calls = getHumanCallOptions(game);
-  if (calls.length > 0) {
-    // ロンできるなら必ずロンの案内を優先する
-    return (['ron', 'pon', 'chi'] as const)
-      .filter((kind) => calls.some((o) => o.kind === kind))
-      .map((kind) => steps.find((s) => s.at === kind))
-      .find((s) => s !== undefined);
-  }
-  if (game.phase !== 'PLAYER_TURN') return null;
-  if (getTurnOptions(game, HUMAN).canTsumo) return steps.find((s) => s.at === 'tsumo');
+/** 自分の捨て牌が待ちに入っているか。見逃しによる一時的なフリテンは含めない */
+function isDiscardFuriten(player: PlayerState): boolean {
+  if (player.hand.length % 3 !== 1) return false;
+  const waits = getWaitingTiles(player.hand.map((t) => t.type), player.melds);
+  return checkFuriten(player, waits).reasons.includes('OWN_DISCARD');
+}
 
-  const player = game.players[HUMAN];
-  const held = [...player.hand, ...(player.drawnTile ? [player.drawnTile] : [])].map((t) => t.type);
-  return steps.find(
-    (s) =>
-      typeof s.at === 'object' &&
-      s.at.turn === player.discards.length &&
-      (!s.discard || held.includes(parseTiles(s.discard)[0])),
-  );
+const hasPon = (player: PlayerState, type: TileType): boolean =>
+  player.melds.some((m) => m.type === 'pon' && m.calledTile.type === type);
+
+/** ポンすべき牌が誰にも鳴かれないまま河に流れた */
+function hasMissedPon(game: GameState, type: TileType): boolean {
+  if (hasPon(game.players[HUMAN], type)) return false;
+  const canStillCall = getHumanCallOptions(game).some((o) => o.kind === 'pon') && game.pendingCall?.tile.type === type;
+  return !canStillCall && game.players.some((p) => p.discards.some((d) => d.tile.type === type && !d.wasCalled));
+}
+
+// ───────────────────────── 手順解説 ─────────────────────────
+
+/**
+ * 現在の局面に合う解説。人間の判断待ちでなければ null。
+ * 想定手順どおりに進んでいる間はその手の解説を、外れたら局面から導いた一般的な案内を返す。
+ */
+export function currentGuide(scenario: Scenario, game: GameState): GuideMessage | null {
+  const calls = getHumanCallOptions(game);
+  const isMyTurn = game.phase === 'PLAYER_TURN';
+  if (calls.length === 0 && !isMyTurn) return null;
+
+  const step = scriptedStep(scenario, game);
+  if (step) return { text: step.text, highlightTypes: parseTiles(step.highlight ?? '') };
+
+  const canRon = calls.some((o) => o.kind === 'ron');
+  if (canRon || (isMyTurn && getTurnOptions(game, HUMAN).canTsumo)) {
+    return { text: winGuide(scenario, game, canRon ? 'RON' : 'TSUMO'), highlightTypes: [] };
+  }
+  if (calls.length > 0) {
+    return { text: `鳴くかどうかを選べます。迷ったら「パス」で大丈夫です。${scenario.fallback}`, highlightTypes: [] };
+  }
+  return { text: scenario.fallback, highlightTypes: [] };
+}
+
+function winGuide(scenario: Scenario, game: GameState, type: 'RON' | 'TSUMO'): string {
+  const label = type === 'RON' ? 'ロン' : 'ツモ';
+  const isGoal = evaluateScenario(scenario, stepGame(game, { type })).status === 'cleared';
+  return isGoal
+    ? `上がれます！「${label}」を押しましょう。`
+    : `「${label}」で上がれますが、今回の目標「${scenario.goal}」は達成になりません。`;
+}
+
+/** これまでの自分の行動が想定手順と一致し、次の一手を今実行できるなら、そのステップを返す */
+function scriptedStep(scenario: Scenario, game: GameState): GuideStep | null {
+  const { discards, melds } = game.players[HUMAN];
+  // リーチ後のツモ切りは自動なので、宣言牌までを比べる
+  const riichiIndex = discards.findIndex((d) => d.isRiichiDeclaration);
+  const own = riichiIndex < 0 ? discards : discards.slice(0, riichiIndex + 1);
+  const isResponding = game.phase === 'WAIT_CALL_RESPONSE';
+
+  let discardCount = 0;
+  let meldCount = 0;
+  for (const step of scenario.steps) {
+    const { move } = step;
+    if (move.type === 'discard' && discardCount < own.length) {
+      const done = own[discardCount++];
+      if (done.tile.type !== parseTiles(move.tile)[0] || done.isRiichiDeclaration !== (move.riichi ?? false)) return null;
+    } else if ((move.type === 'pon' || move.type === 'chi') && meldCount < melds.length) {
+      meldCount++;
+    } else if (move.type === 'pass' && (!isResponding || discardCount < own.length)) {
+      // 見送りは記録に残らないため、応答待ちでないか後の打牌があれば済んだものとみなす
+      continue;
+    } else {
+      const isUpToDate = discardCount === own.length && meldCount === melds.length;
+      const action = isUpToDate ? toAction(game, move) : null;
+      return action && stepGame(game, action) !== game ? step : null;
+    }
+  }
+  return null;
 }
 
 /** 想定操作を現在の局面の GameAction に変換する。実行できなければ null */

@@ -251,11 +251,15 @@ function noYakuWarnings(
       ? `あと1枚（${namesOf(waits)}）で形は完成しますが、`
       : `${nameOf(discard)}を切るとあと1枚（${namesOf(waits)}）で形は完成しますが、`;
   const canRiichi = canStillRiichi(state, player);
+  // 打牌番なら、先に他家3人が1枚ずつ引く
+  const canDrawAgain = state.liveWall.length >= (handSize(player) === 14 ? 4 : 1);
   const advice = canRiichi
     ? '上がりに必要な「役」がなく、このままでは相手の捨て牌で上がれません。リーチをかければ役がつき、上がれるようになります。'
-    : player.melds.length === 0
-      ? '「役」がないため相手の捨て牌では上がれません。自分で引けば「ツモ」の役がついて上がれます。'
-      : '「役」がないため、その牌が出ても引いても上がれません。役がつく形になるよう、手を作り直しましょう。';
+    : player.melds.length === 0 && !canDrawAgain
+      ? '「役」がないため相手の捨て牌では上がれません。残りの牌が少なく、もう自分で引く番も回ってこない見込みです。'
+      : player.melds.length === 0
+        ? '「役」がないため相手の捨て牌では上がれません。自分で引けば「ツモ」の役がついて上がれます。'
+        : '「役」がないため、その牌が出ても引いても上がれません。役がつく形になるよう、手を作り直しましょう。';
   return [
     {
       kind: 'NO_YAKU_TENPAI',
@@ -394,7 +398,7 @@ const HINT_TEXT: Partial<Record<YakuId, { ready: string; possible: string }>> = 
     possible: '1・9・字の牌を手放し、2〜8の数字だけでそろえると役になります。',
   },
   chiitoitsu: {
-    ready: '同じ牌2枚の組（対子）が6組あります。あと1組で上がりです。',
+    ready: '同じ牌2枚の組（対子）がほぼそろっています。7組そろえば上がりです。',
     possible: '同じ牌2枚の組（対子）が多い手です。鳴かずに7組そろえると役になります。',
   },
   toitoi: {
@@ -430,10 +434,15 @@ export function getYakuHints(state: GameState, seat: Seat): YakuHint[] {
       const isTenpai = calculateShanten(concealed, []) <= 0;
       prospects.unshift({ id: 'riichi', status: isTenpai ? 'ready' : 'possible' });
     }
-    const pairs = toCounts(concealed).filter((n) => n >= 2).length;
-    if (pairs >= 4) prospects.push({ id: 'chiitoitsu', status: pairs >= 6 ? 'ready' : 'possible' });
+    const counts = toCounts(concealed);
+    const pairs = counts.filter((n) => n >= 2).length;
+    // 7種類の対子が必要なので、6組あっても残りが同じ牌ばかりなら、まだあと1組にならない
+    const isReady = pairs >= 6 && counts.filter((n) => n > 0).length >= 7;
+    if (pairs >= 4) prospects.push({ id: 'chiitoitsu', status: isReady ? 'ready' : 'possible' });
   }
-  return prospects.flatMap(({ id, status }) => {
+  // リーチ後は手を変えられないので、これから狙う役は出さない
+  const shown = player.isRiichi ? prospects.filter((p) => p.status === 'ready') : prospects;
+  return shown.flatMap(({ id, status }) => {
     const text = HINT_TEXT[id];
     if (!text) return [];
     const comment = id === 'riichi' && player.isRiichi ? 'リーチ中です。上がれば役がつきます。' : text[status];

@@ -280,6 +280,30 @@ describe('getYakuHints', () => {
   });
 });
 
+describe('getYakuHints: 手を変えられない・枚数の境界', () => {
+  const hints = (player: PlayerSpec) => getYakuHints(me(player), 0);
+  it('リーチ後は、手を変える前提の候補を出さない', () => {
+    const all = hints({ hand: '44m23467p456789s', isRiichi: true });
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((h) => h.status === 'ready')).toBe(true);
+  });
+  it('対子6組でも7種類に足りなければ、七対子はまだ「あと1組」ではない', () => {
+    const chiitoi = (hand: string) => hints({ hand }).find((h) => h.id === 'chiitoitsu')?.status;
+    expect(chiitoi('1122m3344p55666s')).toBe('possible');
+    expect(chiitoi('1122m3344p5566s7z')).toBe('ready');
+  });
+});
+
+describe('NO_YAKU_TENPAI: 山の残り', () => {
+  it('もう自分のツモが来ないときは「自分で引けば」と言わない', () => {
+    const player: PlayerSpec = { hand: '123m456m789p46s99s', drawn: '1z' };
+    const message = (wallCount: number) =>
+      find(adviseDiscard({ ...me(player), liveWall: me(player).liveWall.slice(0, wallCount) }, 0, type('1z')), 'NO_YAKU_TENPAI').message;
+    expect(message(3)).not.toContain('自分で引けば');
+    expect(message(10)).toContain('リーチ');
+  });
+});
+
 describe('recommendDiscards', () => {
   const best = (s: GameState) => recommendDiscards(s, 0).map((a) => formatTiles([a.discard]));
 

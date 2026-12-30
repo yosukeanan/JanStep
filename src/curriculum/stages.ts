@@ -1,6 +1,5 @@
 import type { CpuDifficulty, GameConfig, Seat, WallScript, YakuId } from '../engine/types';
 
-/** 想定操作（テストで必ずクリアできることを保証する） */
 export type ScriptedMove =
   | { readonly type: 'discard'; readonly tile: string; readonly riichi?: boolean }
   | { readonly type: 'tsumo' | 'ron' | 'pass' | 'pon' }
@@ -15,19 +14,14 @@ export interface ClearCondition {
   readonly mustStayClosed?: boolean;
   /** この牌をポンしていること */
   readonly mustPon?: string;
-  /** フリテンのテンパイになったら失敗 */
+  /** 自分の捨て牌が待ちに入る（フリテンの）テンパイになったら失敗 */
   readonly mustAvoidFuriten?: boolean;
 }
 
+/** 想定手順の1手と、その場面で見せる解説。手順どおりに進んでいる間だけ表示する */
 export interface GuideStep {
-  /**
-   * いつ表示するか。
-   * turn: 自分の n 回目の打牌番（0始まり） / それ以外: その行動を選べるとき
-   */
-  readonly at: { readonly turn: number } | 'pon' | 'chi' | 'ron' | 'tsumo';
+  readonly move: ScriptedMove;
   readonly text: string;
-  /** 勧める打牌。手牌に無ければこのステップは表示しない */
-  readonly discard?: string;
   /** 注目してほしい牌 */
   readonly highlight?: string;
 }
@@ -37,13 +31,13 @@ export interface Scenario {
   readonly title: string;
   readonly goal: string;
   readonly config: GameConfig;
+  /** 想定手順。このとおり進めれば必ずクリアできることをテストで保証する */
   readonly steps: readonly GuideStep[];
-  /** 該当ステップがないとき（想定と違う打ち方をしたときなど）の案内 */
+  /** 想定手順から外れたときの案内。どんな局面で読んでも正しい内容にする */
   readonly fallback: string;
   readonly clear: ClearCondition;
   readonly clearMessage: string;
   readonly failMessage: string;
-  readonly solution: readonly ScriptedMove[];
 }
 
 export interface Lesson {
@@ -118,18 +112,16 @@ const STAGE_1: Stage = {
       config: makeConfig({ hand: '123m456p789s78m55s', draws: '1z234z9m234z' }),
       steps: [
         {
-          at: { turn: 0 },
+          move: { type: 'discard', tile: '1z' },
           text: '3枚組が3つ（123萬・456筒・789索）とアタマ（55索）があります。残りは7萬8萬。6萬か9萬が来れば完成です。使わない「東」をタップで選び、もう一度タップして捨てましょう。',
-          discard: '1z',
           highlight: '1z',
         },
-        { at: 'tsumo', text: '9萬を引いて3枚組が4つとアタマがそろいました！「ツモ」を押しましょう。自分で引いて上がることをツモといいます。' },
+        { move: { type: 'tsumo' }, text: '9萬を引いて3枚組が4つとアタマがそろいました！「ツモ」を押しましょう。自分で引いて上がることをツモといいます。' },
       ],
-      fallback: '3枚組を4つとアタマを1つそろえましょう。6萬か9萬が来れば完成です。',
+      fallback: '3枚組を4つとアタマを1つそろえましょう。連番やペアになっていない牌から捨てます。',
       clear: { winBy: 'tsumo' },
       clearMessage: '3枚組4つ＋アタマ1つ。これが上がりの形です。',
       failMessage: '完成形を作る前に局が終わりました。使わない牌から捨てて、7萬8萬を残してみましょう。',
-      solution: [{ type: 'discard', tile: '1z' }, { type: 'tsumo' }],
     },
     {
       id: '1-2',
@@ -138,24 +130,21 @@ const STAGE_1: Stage = {
       config: makeConfig({ hand: '234m567p34s67s88p1z', draws: '9m234z5s234z8s234z' }),
       steps: [
         {
-          at: { turn: 0 },
+          move: { type: 'discard', tile: '9m' },
           text: '9萬を引きました。近くに仲間がいない牌（9萬・東）は3枚組になりにくいので、先に捨てます。まず9萬を捨てましょう。',
-          discard: '9m',
           highlight: '9m',
         },
         {
-          at: { turn: 1 },
+          move: { type: 'discard', tile: '1z' },
           text: '5索が来て345索ができました。残る不要な牌は「東」です。捨てると「あと1枚で完成」の状態（テンパイ）になります。',
-          discard: '1z',
           highlight: '1z',
         },
-        { at: 'tsumo', text: '678索ができて完成です！「ツモ」を押しましょう。' },
+        { move: { type: 'tsumo' }, text: '678索ができて完成です！「ツモ」を押しましょう。' },
       ],
       fallback: '連番やペアになっていない牌から捨てて、3枚組を増やしましょう。',
       clear: { winBy: 'tsumo' },
       clearMessage: '孤立した牌から捨てて形を育てる。これが基本の進め方です。',
       failMessage: '完成まで届きませんでした。9萬、東の順に捨てて、連番の種（34索・67索）を残してみましょう。',
-      solution: [{ type: 'discard', tile: '9m' }, { type: 'discard', tile: '1z' }, { type: 'tsumo' }],
     },
   ],
 };
@@ -176,25 +165,23 @@ const STAGE_2: Stage = {
       title: 'リーチで上がろう',
       goal: 'リーチを宣言して上がろう',
       config: makeConfig({
-        hand: '123m456m789p34s99s',
+        hand: '123m456m789p46s99s',
         draws: '1z234z8p234z',
         cpuHands: ['', '5s147m258p369s123z', ''],
         discards: { 1: '2z2z', 2: '3z5s', 3: '4z4z' },
       }),
       steps: [
         {
-          at: { turn: 0 },
-          text: '「東」を捨てれば2索か5索であと1枚。でもこの手にはまだ役がありません。「リーチ」を押してから「東」を2回タップして宣言しましょう。',
-          discard: '1z',
+          move: { type: 'discard', tile: '1z', riichi: true },
+          text: '「東」を捨てれば、4索と6索の間の5索が来れば完成です。でもこの手には役がなく、このままではロンできません。「リーチ」を押してから「東」を2回タップして宣言しましょう。',
           highlight: '1z',
         },
-        { at: 'ron', text: '待っていた5索が捨てられました。「ロン」で上がりましょう。相手の捨て牌で上がることをロンといいます。' },
+        { move: { type: 'ron' }, text: '待っていた牌が捨てられました。「ロン」で上がりましょう。相手の捨て牌で上がることをロンといいます。' },
       ],
-      fallback: 'この手はリーチをかけないと役がありません。2索・5索を待ちながら、リーチできるときに宣言しましょう。',
+      fallback: '鳴かずにあと1枚の形（テンパイ）を作り、「リーチ」のボタンが出たら宣言しましょう。',
       clear: { yaku: ['riichi'] },
       clearMessage: '役がない手でも、鳴いていなければリーチで役がつきます。',
-      failMessage: 'リーチでの上がりになりませんでした。「リーチ」ボタンを押してから「東」を捨ててみましょう。',
-      solution: [{ type: 'discard', tile: '1z', riichi: true }, { type: 'ron' }],
+      failMessage: 'リーチでの上がりになりませんでした。最初に「リーチ」を押してから「東」を捨ててみましょう。',
     },
     {
       id: '2-2',
@@ -208,24 +195,21 @@ const STAGE_2: Stage = {
       }),
       steps: [
         {
-          at: { turn: 0 },
+          move: { type: 'discard', tile: '9m' },
           text: '6萬が来ました。9萬を捨てると全部が2〜8の牌になり「タンヤオ」がつきます。しかも5萬・8萬の2種類を待てます。',
-          discard: '9m',
           highlight: '9m',
         },
         {
-          at: { turn: 1 },
+          move: { type: 'discard', tile: '1z' },
           text: '「東」は字の牌なのでタンヤオには使えません。そのまま捨てましょう。役があるのでリーチをしなくてもロンできます。',
-          discard: '1z',
           highlight: '1z',
         },
-        { at: 'ron', text: '8萬が出ました！2〜8だけの形なのでタンヤオです。「ロン」で上がりましょう。' },
+        { move: { type: 'ron' }, text: '待っていた牌が出ました！全部2〜8なのでタンヤオです。「ロン」で上がりましょう。' },
       ],
       fallback: '1・9と字の牌を捨てて、2〜8の数牌だけでそろえましょう。',
       clear: { yaku: ['tanyao'] },
       clearMessage: '2〜8だけならタンヤオ。鳴いても使える便利な役です。',
       failMessage: 'タンヤオになりませんでした。まず9萬を捨てて、2〜8の牌だけにしてみましょう。',
-      solution: [{ type: 'discard', tile: '9m' }, { type: 'discard', tile: '1z' }, { type: 'ron' }],
     },
     {
       id: '2-3',
@@ -239,19 +223,17 @@ const STAGE_2: Stage = {
       }),
       steps: [
         {
-          at: { turn: 0 },
+          move: { type: 'discard', tile: '1z' },
           text: '「白」が3枚そろいました。これだけで役牌という役になります。使わない「東」を捨てれば、6筒か9筒で上がりです。',
-          discard: '1z',
           highlight: '5z',
         },
-        { at: { turn: 1 }, text: '8萬は使わない牌です。そのまま捨てて、6筒・9筒を待ちましょう。', discard: '8m', highlight: '8m' },
-        { at: 'ron', text: '9筒が出ました！白3枚の役があるので「ロン」できます。' },
+        { move: { type: 'discard', tile: '8m' }, text: '8萬は使わない牌です。そのまま捨てて、6筒・9筒を待ちましょう。', highlight: '8m' },
+        { move: { type: 'ron' }, text: '待っていた牌が出ました！白3枚の役があるので「ロン」できます。' },
       ],
-      fallback: '「白」3枚は残したまま、6筒・9筒を待ちましょう。',
+      fallback: '「白」は手放さずに、残りの3枚組とアタマをそろえましょう。',
       clear: { yaku: ['yakuhai_haku'] },
       clearMessage: '白・發・中は3枚そろえるだけで役になります。',
       failMessage: '役牌の上がりになりませんでした。「白」を3枚残して「東」から捨ててみましょう。',
-      solution: [{ type: 'discard', tile: '1z' }, { type: 'discard', tile: '8m' }, { type: 'ron' }],
     },
   ],
 };
@@ -281,31 +263,23 @@ const STAGE_3: Stage = {
         discards: { 1: '5z6z', 2: '3z2s', 3: '5s4z' },
       }),
       steps: [
-        { at: { turn: 0 }, text: 'まずは使わない「南」を捨てましょう。', discard: '2z', highlight: '2z' },
+        { move: { type: 'discard', tile: '2z' }, text: 'まずは使わない「南」を捨てましょう。', highlight: '2z' },
         {
-          at: 'chi',
+          move: { type: 'pass' },
           text: '5索をチーすれば345索ができます。でも鳴くとリーチができず、1・9を使ったこの手には役が残りません。ここは「パス」が正解です。',
           highlight: '34s',
         },
         {
-          at: { turn: 1 },
+          move: { type: 'discard', tile: '1z', riichi: true },
           text: '5萬を引いて、鳴かずにあと1枚の形になりました。「リーチ」を押して「東」を捨てましょう。',
-          discard: '1z',
           highlight: '1z',
         },
-        { at: 'ron', text: '待っていた牌です。「ロン」で上がりましょう。' },
-        { at: 'tsumo', text: '待っていた牌を引きました。「ツモ」で上がりましょう。' },
+        { move: { type: 'ron' }, text: '待っていた牌です。「ロン」で上がりましょう。' },
       ],
       fallback: '鳴かずに進め、あと1枚になったらリーチをかけましょう。',
       clear: { mustStayClosed: true },
       clearMessage: '役が残らない鳴きは見送る。これだけで「上がれない」失敗がぐっと減ります。',
       failMessage: '今回は鳴かずに上がるのが目標です。チーは「パス」して、リーチを目指しましょう。',
-      solution: [
-        { type: 'discard', tile: '2z' },
-        { type: 'pass' },
-        { type: 'discard', tile: '1z', riichi: true },
-        { type: 'ron' },
-      ],
     },
     {
       id: '3-2',
@@ -318,22 +292,19 @@ const STAGE_3: Stage = {
         discards: { 1: '4z6s', 2: '5z3z', 3: '4z' },
       }),
       steps: [
-        { at: { turn: 0 }, text: '「白」が2枚あります。誰かが白を捨てたらチャンスです。まず「南」を捨てましょう。', discard: '2z', highlight: '5z' },
-        { at: 'pon', text: '「白」が出ました！ポンすれば白3枚で役がつくので、鳴いても上がれます。「ポン」を押しましょう。', highlight: '5z' },
+        { move: { type: 'discard', tile: '2z' }, text: '「白」が2枚あります。誰かが白を捨てたらチャンスです。まず「南」を捨てましょう。', highlight: '5z' },
+        { move: { type: 'pon' }, text: '「白」が出ました！ポンすれば白3枚で役がつくので、鳴いても上がれます。「ポン」を押しましょう。', highlight: '5z' },
         {
-          at: { turn: 1 },
+          move: { type: 'discard', tile: '1z' },
           text: '白3枚の役ができました。「東」を捨てれば、3索か6索で上がりです。',
-          discard: '1z',
           highlight: '1z',
         },
-        { at: 'ron', text: '待っていた牌です。リーチしていなくても白の役があるので「ロン」できます。' },
-        { at: 'tsumo', text: '待っていた牌を引きました。白の役があるので「ツモ」で上がれます。' },
+        { move: { type: 'ron' }, text: '待っていた牌です。リーチしていなくても白の役があるので「ロン」できます。' },
       ],
-      fallback: '「白」を3枚そろえて、3索・6索を待ちましょう。',
+      fallback: '「白」は2枚とも残しておき、誰かが捨てたらポンしましょう。',
       clear: { yaku: ['yakuhai_haku'], mustPon: '5z' },
       clearMessage: '役牌のポンは、鳴いても役が残る心強い鳴きです。',
-      failMessage: '「白」をポンして上がるのが目標です。白が出たら「ポン」を押しましょう。',
-      solution: [{ type: 'discard', tile: '2z' }, { type: 'pon' }, { type: 'discard', tile: '1z' }, { type: 'ron' }],
+      failMessage: '「白」をポンして上がるのが目標です。白は2枚とも残しておき、誰かが捨てたら「ポン」を押しましょう。',
     },
   ],
 };
@@ -354,7 +325,7 @@ const STAGE_4: Stage = {
     {
       id: '4-1',
       title: '広い待ちに見えるけど…',
-      goal: 'フリテンにならない待ちを選んでロンしよう',
+      goal: 'フリテンにならない待ちを選んで上がろう',
       config: makeConfig({
         hand: '345m678m234s88s48p',
         draws: '6p234z5p234z',
@@ -363,24 +334,21 @@ const STAGE_4: Stage = {
       }),
       steps: [
         {
-          at: { turn: 0 },
+          move: { type: 'discard', tile: '4p' },
           text: '6筒が来ました。4筒を捨てて6筒8筒を残し、間の7筒を待ちましょう。全部2〜8なのでタンヤオがつきます。',
-          discard: '4p',
           highlight: '4p',
         },
         {
-          at: { turn: 1 },
+          move: { type: 'discard', tile: '5p' },
           text: '5筒が来ました。8筒を捨てると4筒・7筒の2種類待ち。でも4筒はさっき自分で捨てたので「フリテン」になり、7筒でもロンできません。5筒をそのまま捨てましょう。',
-          discard: '5p',
           highlight: '5p',
         },
-        { at: 'ron', text: '7筒が出ました！フリテンではないので「ロン」できます。' },
+        { move: { type: 'ron' }, text: '待っていた牌が出ました！フリテンではないので「ロン」できます。' },
       ],
-      fallback: '自分の捨て牌にある牌が待ちに入らないようにして、ロンを目指しましょう。',
-      clear: { winBy: 'ron', mustAvoidFuriten: true },
+      fallback: '自分の捨て牌にある牌が、待ちに入らないようにしましょう。捨てる前に自分の捨て牌を確認します。',
+      clear: { mustAvoidFuriten: true },
       clearMessage: '待ちの数より、自分の捨て牌とぶつからないこと。確認するくせをつけましょう。',
-      failMessage: '目標はフリテンを避けてロンで上がることです。4筒を捨てたあとに4筒を含む待ちにすると、ロンできなくなります。',
-      solution: [{ type: 'discard', tile: '4p' }, { type: 'discard', tile: '5p' }, { type: 'ron' }],
+      failMessage: '自分の捨て牌が待ちに入るとフリテンになり、ロンできません。最初に4筒、次に引いた5筒もそのまま捨てると避けられます。',
     },
   ],
 };
@@ -407,21 +375,24 @@ const STAGE_5: Stage = {
         cpuDifficulty: 'easy',
       }),
       steps: [
-        { at: { turn: 0 }, text: 'まずは仲間のいない牌を探しましょう。字の牌や端の牌（1・9）が候補です。' },
-        { at: { turn: 1 }, text: '連番の種（隣り合う2枚）とペアは残し、孤立した牌を捨てていきましょう。' },
-        { at: 'ron', text: '上がれます！「ロン」を押しましょう。' },
-        { at: 'tsumo', text: '上がれます！「ツモ」を押しましょう。' },
+        {
+          move: { type: 'discard', tile: '2z' },
+          text: 'まずは仲間のいない牌を探しましょう。同じ牌がない字の牌や、端の牌（1・9）が候補です。',
+        },
+        {
+          move: { type: 'discard', tile: '1z' },
+          text: 'いい調子です。連番の種（34索や67萬など）とペアは残し、孤立した牌を捨てましょう。',
+        },
+        {
+          move: { type: 'discard', tile: '9s', riichi: true },
+          text: 'あと1枚で完成する形にできます。鳴いていないので「リーチ」も選べます。どの牌が不要か考えてみましょう。',
+        },
+        { move: { type: 'tsumo' }, text: '上がれます！「ツモ」を押しましょう。' },
       ],
       fallback: 'あと1枚になったら「役があるか」「フリテンではないか」を確認しましょう。迷ったら鳴かずにリーチです。',
       clear: {},
       clearMessage: '自分の力で上がれました。次はフリー東風戦に挑戦しましょう！',
       failMessage: '今回は上がれませんでした。負けるのも普通のことです。孤立した字牌と1・9から捨てて、もう一度挑戦しましょう。',
-      solution: [
-        { type: 'discard', tile: '2z' },
-        { type: 'discard', tile: '1z' },
-        { type: 'discard', tile: '9s', riichi: true },
-        { type: 'tsumo' },
-      ],
     },
   ],
 };
