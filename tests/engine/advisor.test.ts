@@ -291,6 +291,10 @@ describe('recommendDiscards', () => {
     expect(all.length).toBeGreaterThan(1);
     expect(new Set(all.map((a) => `${a.shanten}/${a.acceptingCount}`)).size).toBe(1);
   });
+  it('同じ評価なら、客風 → 役牌 → 1・9 → 2〜8 の順で手放しやすい牌だけに絞る', () => {
+    // 席0は東家なので東は役牌、南・西・北は客風
+    expect(best(me({ hand: '123m456p789s1235z', drawn: '6z' })).sort()).toEqual(['2z', '3z']);
+  });
   it('残り0枚待ちのテンパイより、受け入れのある形を優先する', () => {
     const player = { hand: '123m456p789s13s55z', drawn: '9m' };
     const normal = recommendDiscards(me(player), 0);

@@ -1,6 +1,6 @@
 import { checkFuriten } from './furiten';
 import { analyzeDiscards, calculateShanten, decomposeWinningHand, getWaitingTiles } from './shanten';
-import { EAST, isHonor, suitOf } from './tiles';
+import { EAST, HAKU, isHonor, suitOf } from './tiles';
 import type {
   CallOption,
   GameState,
@@ -25,6 +25,10 @@ export const seatWindOf = (state: Pick<GameState, 'dealer'>, seat: Seat): TileTy
 
 /** MVPは東風戦のみなので場風は常に東 */
 export const ROUND_WIND: TileType = EAST;
+
+/** 3枚そろえると役になる字牌か（白・發・中、場風、自風） */
+export const isYakuhai = (state: Pick<GameState, 'dealer'>, seat: Seat, type: TileType): boolean =>
+  type >= HAKU || type === ROUND_WIND || type === seatWindOf(state, seat);
 
 /** 副露を除く手の内の牌種（ツモ牌があれば含む） */
 export function concealedTypes(player: Pick<PlayerState, 'hand' | 'drawnTile'>): TileType[] {

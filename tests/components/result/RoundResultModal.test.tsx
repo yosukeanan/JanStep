@@ -52,7 +52,7 @@ describe('RoundResultModal: 和了', () => {
   it('和了者・手牌・副露・和了牌・役・点数・増減を示す', () => {
     expect(TSUMO.phase).toBe('ROUND_END');
     show(TSUMO);
-    const dialog = screen.getByRole('dialog', { name: '自分のツモ上がり' });
+    const dialog = screen.getByRole('dialog', { name: 'あなたのツモ上がり' });
     expect(within(screen.getByTestId('result-winning-tile')).getByRole('img', { name: '五筒' })).toBeTruthy();
     expect(within(screen.getByTestId('result-melds')).getAllByRole('img', { name: '白' })).toHaveLength(3);
     expect(text('result-melds')).toContain('対面から');
@@ -74,7 +74,7 @@ describe('RoundResultModal: 和了', () => {
   it('自分が放銃しても責めず、誰の和了かを示す', () => {
     expect(DEAL_IN.result?.win?.loserSeat).toBe(0);
     show(DEAL_IN);
-    expect(screen.getByRole('dialog', { name: '対面のロン上がり（自分の捨て牌）' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '対面のロン上がり（あなたの捨て牌）' })).toBeTruthy();
     expect(text('result-comment')).toContain('だれにでもあること');
   });
 
@@ -88,7 +88,7 @@ describe('RoundResultModal: 和了', () => {
 describe('RoundResultModal: 流局', () => {
   it('テンパイ者とノーテン罰符を示す', () => {
     show(drawResult([0, 2], [1500, -1500, 1500, -1500]));
-    expect(text('result-tenpai')).toContain('自分・対面');
+    expect(text('result-tenpai')).toContain('あなた・対面');
     expect(screen.getByRole('dialog').textContent).toContain('ノーテン罰符');
     expect(text('result-score-3')).toContain('−1,500');
   });
@@ -149,7 +149,7 @@ describe('RoundResultModal: 最終結果', () => {
     const base = buildState({ phase: 'GAME_END' });
     show({ ...base, players: base.players.map((p) => ({ ...p, score: scores[p.seat] })) }, { onRetry: vi.fn() });
     const rows = within(screen.getByTestId('result-ranking')).getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows).toEqual(['1位下家30,000点', '2位自分25,000点', '3位対面25,000点', '4位上家20,000点']);
+    expect(rows).toEqual(['1位下家30,000点', '2位あなた25,000点', '3位対面25,000点', '4位上家20,000点']);
     expect(screen.queryByTestId('result-next')).toBeNull();
     expect(text('result-exit')).toBe('ホームへ戻る');
     expect(text('result-retry')).toBe('もう一度');

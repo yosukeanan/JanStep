@@ -106,6 +106,7 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 - `adviseDiscard(state, seat, tileType): AdvisorWarning[]` — その牌を切るとテンパイになり、かつ待ちが自分の河（今切る牌を含む）に触れるなら `FURITEN_IF_DISCARD`。切った後テンパイで全待ち役なしなら `NO_YAKU_TENPAI`。
 - `adviseState(state, seat): AdvisorWarning[]` — 現在テンパイでフリテンなら `FURITEN_ACTIVE`（ツモなら和了できる旨を含む）、役なしテンパイなら `NO_YAKU_TENPAI`。
 - `getYakuHints(state, seat): {id: YakuId; name: string; status: 'ready' | 'possible'; comment: string}[]` — 補助輪に表示する役候補。
+- `recommendDiscards(state, seat): DiscardAnalysis[]` — 最善の打牌候補。同評価なら 客風 → 役牌 → 1・9 → 2〜8 の順に手放しやすいものへ絞る。
 - 役なし判定はロン前提で行う（門前ツモを役に数えない）。門前なら「リーチをかければ役がつく」と案内し、リーチ済みなら出さない。
 - 判定に使えるのは本人から見える情報だけ。他家の手牌・山を参照しない。
 

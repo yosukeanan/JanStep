@@ -1,15 +1,12 @@
-import { concealedTypes, getTurnOptions, getVisibleTiles, ROUND_WIND, seatWindOf } from './rules';
+import { concealedTypes, getTurnOptions, getVisibleTiles, isYakuhai } from './rules';
 import { analyzeDiscards, calculateShanten } from './shanten';
-import { HAKU, isHonor, isSimple, isTerminal, parseTiles } from './tiles';
+import { isHonor, isSimple, isTerminal, parseTiles } from './tiles';
 import type { CallOption, DiscardAnalysis, GameAction, GameState, PlayerState, Seat, TileType } from './types';
 
 /** 乱数を使わない決定論的なCPU（docs/SPEC.md §3.2） */
 
 /** 不要牌の優先度。大きいほど先に切る */
 const discardPriority = (type: TileType): number => (isHonor(type) ? 2 : isTerminal(type) ? 1 : 0);
-
-const isYakuhai = (state: GameState, seat: Seat, type: TileType): boolean =>
-  type >= HAKU || type === ROUND_WIND || type === seatWindOf(state, seat);
 
 function discardOf(state: GameState, seat: Seat, type: TileType, riichi = false): GameAction {
   const { hand, drawnTile } = state.players[seat];

@@ -1,6 +1,6 @@
 import { checkFuriten } from './furiten';
 import {
-  concealedTypes, evaluateWin, getVisibleTiles, RIICHI_COST, RIICHI_MIN_WALL, ROUND_WIND, seatWindOf,
+  concealedTypes, evaluateWin, getVisibleTiles, isYakuhai, RIICHI_COST, RIICHI_MIN_WALL, ROUND_WIND, seatWindOf,
 } from './rules';
 import { analyzeDiscards, calculateShanten, getWaitingTiles } from './shanten';
 import {
@@ -442,7 +442,7 @@ export function getYakuHints(state: GameState, seat: Seat): YakuHint[] {
 }
 
 /**
- * 最善の打牌候補（同評価はすべて）。打牌を選べる番でなければ空。
+ * 最善の打牌候補。同評価なら 客風 → 役牌 → 1・9 → 2〜8 の順に手放しやすいものを残す。打牌を選べる番でなければ空。
  * 残り0枚の牌しか待てない形は、受け入れのある形がほかにある限り勧めない。
  */
 export function recommendDiscards(state: GameState, seat: Seat): DiscardAnalysis[] {
@@ -455,7 +455,12 @@ export function recommendDiscards(state: GameState, seat: Seat): DiscardAnalysis
   const alive = legal.filter((a) => a.acceptingCount > 0);
   const candidates = alive.length > 0 ? alive : legal;
   // analyzeDiscards は向聴数昇順→受け入れ枚数降順に並んでいる
-  return candidates.filter(
+  const best = candidates.filter(
     (a) => a.shanten === candidates[0].shanten && a.acceptingCount === candidates[0].acceptingCount,
   );
+  // 序盤は同評価の牌が多く並ぶため、手放しやすい牌だけに絞って迷わせない
+  const ease = (type: TileType) =>
+    isHonor(type) ? (isYakuhai(state, seat, type) ? 2 : 3) : isTerminalOrHonor(type) ? 1 : 0;
+  const easiest = Math.max(...best.map((a) => ease(a.discard)));
+  return best.filter((a) => ease(a.discard) === easiest);
 }

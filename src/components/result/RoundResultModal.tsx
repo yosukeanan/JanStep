@@ -16,7 +16,7 @@ interface RoundResultModalProps {
   outcome?: { status: 'cleared' | 'failed'; title: string; message: string };
 }
 
-const RELATIVE_NAMES = ['自分', '下家', '対面', '上家'];
+const RELATIVE_NAMES = ['あなた', '下家', '対面', '上家'];
 const relativeName = (viewer: Seat, seat: Seat) => RELATIVE_NAMES[(seat - viewer + 4) % 4];
 const points = (value: number) => `${value.toLocaleString('ja-JP')}点`;
 const signed = (value: number) =>
