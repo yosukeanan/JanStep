@@ -1,0 +1,67 @@
+/*
+ * 卓のレイアウト。河の牌幅 --t を「卓の幅と高さの両方に収まる最大値」として計算し、
+ * どの画面でも4人の河を一度に見せる。--rows は GameTable が渡す（上下の席の河の行数の合計）。
+ */
+.table-body {
+  display: flex;
+  flex-direction: column;
+}
+.table-guide {
+  flex: none;
+}
+.table-felt {
+  flex: 1 0 18rem;
+  min-width: 0;
+  margin: 4px;
+  container-type: size;
+}
+.table-advisor {
+  flex: none;
+  margin: 0 4px 4px;
+}
+.table-seats {
+  /* 牌以外が占める高さ: 席の見出し2つ + 中央の情報 + 隙間 */
+  --chrome: 166px;
+  /* 席の幅。河6枚（うち1枚は横向き）と枠。牌が小さいときも見出しが入る幅は残す */
+  --panel: max(var(--t) * 6.34 + 15px, 150px);
+  --t: clamp(14px, min((100cqw - 36px) / 12.68, (100cqh - var(--chrome)) / (var(--rows) * 4 / 3)), 44px);
+  display: grid;
+  height: 100%;
+  grid-template: 'left across' auto 'info info' auto 'me right' auto / var(--panel) var(--panel);
+  gap: 4px 6px;
+  place-content: center;
+}
+
+@media (min-width: 64rem) {
+  .table-body {
+    display: grid;
+    grid-template: 'felt' 1fr 'advisor' auto / 1fr;
+  }
+  .table-body:has(> .table-guide) {
+    grid-template: 'felt guide' 1fr 'advisor guide' auto / 1fr 21rem;
+  }
+  .table-felt {
+    grid-area: felt;
+    min-height: 18rem;
+    margin: 8px;
+  }
+  .table-guide {
+    grid-area: guide;
+    border-left: 1px solid var(--color-emerald-800);
+  }
+  .table-advisor {
+    grid-area: advisor;
+    justify-self: center;
+    width: min(48rem, 100% - 1rem);
+    margin-bottom: 8px;
+  }
+  .table-seats {
+    --t: clamp(14px, min((100cqw - 80px) / 19.02, (100cqh - var(--chrome) - 12px) / (var(--rows) * 4 / 3)), 44px);
+    grid-template: 'left across right' auto 'left info right' auto 'left me right' auto / var(--panel) var(--panel) var(--panel);
+    gap: 8px 16px;
+  }
+  .table-seats > [class*='area:left'],
+  .table-seats > [class*='area:right'] {
+    align-self: center;
+  }
+}

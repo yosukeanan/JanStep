@@ -22,6 +22,7 @@
 
 ### 2.2 【決定】細則
 - 親が和了または流局時テンパイなら連荘。連荘および流局のたびに本場+1、子の和了で0に戻る。1本場につきロン300点、ツモは各100点を加算。
+- 起家は常に席0（人間）。最初の局を親で始め、自分の第1ツモから操作できるようにするため。
 - 終局: 東4局で親が流れたとき、または誰かの持ち点が0未満になったとき。`length: 'single'` は1局で終局。オーラス親のトップ止めはなし（連荘する）。
 - 終局時に残った供託は1位（同点は席番号の小さい方）が取得する。
 - 喰い替え禁止: 鳴いた牌と同じ牌、およびチーの反対側の筋（例: 34 で 5 をチー → 2 も不可）は直後に切れない。鳴いた後に切れる牌がなくなる鳴きは選択肢に出さない。
@@ -72,7 +73,7 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 | ファイル | 関数 |
 |---|---|
 | `tiles.ts` | `parseTiles` `formatTile(type): {name, reading, short}` `formatTiles` `toCounts` `createAllTiles` `sortTiles` `doraFromIndicator` `isHonor` ほか |
-| `shanten.ts` | `calculateShanten(hand, melds): number`（和了 -1、テンパイ 0。13枚系・14枚系の両方を受ける）<br>`getWaitingTiles(hand, melds): TileType[]`（13枚系。昇順。テンパイでなければ空。自分で4枚使い切っている牌は待ちに含めない）<br>`analyzeDiscards(hand, melds, visibleTiles): DiscardAnalysis[]`（14枚系。`visibleTiles` は**自分の手牌以外で**見えている牌＝全員の河・副露・ドラ表示牌。向聴数昇順→受け入れ枚数降順→牌種昇順）<br>`decomposeWinningHand(hand, melds): HandDecomposition[]`（14枚系。和了形でなければ空） |
+| `shanten.ts` | `calculateShanten(hand, melds): number`（和了 -1、テンパイ 0。13枚系・14枚系の両方を受ける）<br>`getWaitingTiles(hand, melds): TileType[]`（13枚系。昇順。テンパイでなければ空。自分で4枚使い切っている牌は待ちに含めない）<br>`analyzeDiscards(hand, melds, visibleTiles): DiscardAnalysis[]`（14枚系。`visibleTiles` は**自分の手牌・自分の副露以外で**見えている牌＝全員の河（`wasCalled` を除く）・他家の副露・ドラ表示牌。`acceptingTypes` は残り0枚の牌も含むため、推奨打牌では `acceptingCount` を確認すること。向聴数昇順→受け入れ枚数降順→牌種昇順）<br>`decomposeWinningHand(hand, melds): HandDecomposition[]`（14枚系。和了形でなければ空） |
 | `yaku.ts` | `evaluateYaku(ctx: YakuContext): YakuEvaluation`<br>`calculateScore(han, isDealer, isTsumo): ScoreResult` |
 | `furiten.ts` | `checkFuriten(player: Pick<PlayerState,'discards'｜'sameTurnMissedTypes'｜'riichiMissedTypes'>, waitingTiles): FuritenStatus` |
 | `advisor.ts` | §4 |
@@ -89,7 +90,7 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 - `WAIT_CALL_RESPONSE`: 人間に選択肢があれば `RON/PON/CHI/PASS` を待つ。なければ `STEP_CPU` で解決する。CPUの応答は解決時にまとめて決定し、優先順位で1つだけ採用する。
 - 人間が `PASS` した／優先順位で負けた場合も、待ち牌の見逃しフリテンを記録する。
 - `STEP_CPU`: `CPU_TURN` ではCPUの1手番（ツモ和了または打牌）を進める。
-- `ROUND_END` は自動遷移しない。`NEXT_ROUND` で次局または `GAME_END`、`RETRY_STAGE` で `START_GAME` 直後と同じ状態に戻る（`GAME_END` でも可）。
+- `ROUND_END` は自動遷移しない。`NEXT_ROUND` で次局または `GAME_END`、`RETRY_STAGE` で `START_GAME` 直後と同じ状態に戻る（学習中にいつでもやり直せるよう、`IDLE` 以外の全フェーズで可）。
 - 現在のフェーズで不正なアクション（選択肢にない牌など）は例外にせず **同じ参照の state を返す**。state は常に不変（イミュータブル）に扱う。
 - 不変条件: 手牌+ツモ牌+副露+河（`wasCalled` を除く）+ツモ山+王牌+ドラ表示牌 = 136枚。持ち点+供託×1000 = 100,000点。ロン和了牌は河に残し、`result.win` は表示用コピー。
 
@@ -105,6 +106,7 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 - `adviseDiscard(state, seat, tileType): AdvisorWarning[]` — その牌を切るとテンパイになり、かつ待ちが自分の河（今切る牌を含む）に触れるなら `FURITEN_IF_DISCARD`。切った後テンパイで全待ち役なしなら `NO_YAKU_TENPAI`。
 - `adviseState(state, seat): AdvisorWarning[]` — 現在テンパイでフリテンなら `FURITEN_ACTIVE`（ツモなら和了できる旨を含む）、役なしテンパイなら `NO_YAKU_TENPAI`。
 - `getYakuHints(state, seat): {id: YakuId; name: string; status: 'ready' | 'possible'; comment: string}[]` — 補助輪に表示する役候補。
+- `recommendDiscards(state, seat): DiscardAnalysis[]` — 最善の打牌候補。同評価なら 客風 → 役牌 → 1・9 → 2〜8 の順に手放しやすいものへ絞る。
 - 役なし判定はロン前提で行う（門前ツモを役に数えない）。門前なら「リーチをかければ役がつく」と案内し、リーチ済みなら出さない。
 - 判定に使えるのは本人から見える情報だけ。他家の手牌・山を参照しない。
 
@@ -135,10 +137,12 @@ TASKS.md に挙がっていないため実装しない: カン、裏ドラ、一
 | 1 | 面子とアタマ作り（4面子1雀頭） | 和了形を完成させツモ和了 |
 | 2 | 3役（リーチ・タンヤオ・役牌） | シナリオ3本で各役を含む和了 |
 | 3 | 鳴きの罠と役牌ポン | 罠の鳴きを見送って和了／白をポンして和了 |
-| 4 | フリテン回避 | フリテンにならない待ちを選びロン和了 |
+| 4 | フリテン回避 | フリテンにならない待ちを選んで和了（想定手順はロン。フリテンでなければツモも可） |
 | 5 【決定】 | 総合演習（ガイド付き1局戦。CPUはeasy、配牌は良形に固定） | 自力で和了 |
 | 6 | フリー東風戦 | 東風戦を最後まで打つ |
 
 - 【決定】TASKS.md に Stage 5 の内容が無いため上記とする。ステージはすべて最初から選べ、「次のおすすめ」を示す。
-- ステージは1本以上のシナリオからなり、全シナリオ達成でクリア。各シナリオは台本（`GameConfig`）、手順解説、クリア条件、想定操作列（テスト用）を持つ。
+- ステージは1本以上のシナリオからなり、全シナリオ達成でクリア。各シナリオは台本（`GameConfig`）、想定手順（1手ごとに解説文が対応）、クリア条件を持つ。想定手順どおりに進めれば必ずクリアできることをテストで保証する。
+- 手順解説は、それまでの操作が想定手順と一致している間だけ表示する。外れたら、どの局面でも正しい一般的な案内に切り替える（局面と矛盾する説明を出さないため）。
+- 達成できないことが確定したら局の途中でも失敗と判定し、やり直しを案内する。
 - 条件を満たさず局が終わったら理由を説明し「もう一度」を促す。
